@@ -3,38 +3,41 @@
 <head>
   <meta charset="utf-8" />
   <title>EBBID Business Map</title>
-  <meta name="viewport" content="initial-scale=1,maximum-scale=1,user-scalable=no" />
-
-  <!-- Mapbox CSS & JS -->
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
   <link href="https://api.mapbox.com/mapbox-gl-js/v2.16.0/mapbox-gl.css" rel="stylesheet" />
   <script src="https://api.mapbox.com/mapbox-gl-js/v2.16.0/mapbox-gl.js"></script>
-
   <style>
-    body, html { margin: 0; padding: 0; height: 100%; }
-    #map { width: 100%; height: 100%; }
+    html,body { height:100%; margin:0; padding:0; font-family: Arial, Helvetica, sans-serif; }
+    #map { width:100%; height:100vh; }
+    .mapboxgl-popup-content { font-size:14px; }
+    #debug { position: absolute; left:12px; top:12px; z-index:999; background: rgba(255,255,255,0.95); padding:8px 10px; border-radius:6px; box-shadow:0 6px 18px rgba(0,0,0,.12); max-width:380px; font-size:13px; }
   </style>
 </head>
-
 <body>
-<div id="map"></div>
+  <div id="debug">Loading map…</div>
+  <div id="map"></div>
 
 <script>
-  // -------------------------
-  // REQUIRED CONFIG
-  // -------------------------
-  mapboxgl.accessToken = 'YOUR_MAPBOX_TOKEN'; 
-  const MAP_STYLE = 'mapbox://styles/YOUR_MAPBOX_STYLE';
-  const TILESET_URL = 'mapbox://YOUR_TILESET_ID';
-  const TILESET_LAYER = 'YOUR_TILESET_LAYER_NAME'; 
-  // Example tileset layer name: "businesses", "ebb_data", etc.
+/*
+  Ready-to-deploy Mapbox map using your tileset.
+  - Token / style / tileset / source-layer have been set below.
+  - Upload this file to GitHub Pages / Vercel and embed the public URL in Softr.
+  - Optional: the map reads ?industry=Retail query param to filter by industry.
+*/
 
-  // Initial map view center & zoom
-  const INITIAL_CENTER = [-73.95, 40.72];   // Replace with your territory center
-  const INITIAL_ZOOM = 12;
+// ---------- CONFIG (already set) ----------
+mapboxgl.accessToken = 'pk.eyJ1IjoibWF0Y2h1cC1sYWJzIiwiYSI6ImNtaW16MTRzMzFjNTIzbXI0dXl0MWo4YTgifQ.7GyuvMifbTCqD2uu5jKUDQ';
+const MAP_STYLE = 'mapbox://styles/matchup-labs/cmilwebqi005l01sbckyzht6t';
+const TILESET_URL = 'mapbox://matchup-labs.7tadfh2o';
+const TILESET_LAYER = 'Businesses-Grid_view-53nqvd';
+// initial view (adjust center/zoom to your area)
+const INITIAL_CENTER = [-73.95, 40.72];
+const INITIAL_ZOOM = 12;
+// -------------------------------------------
 
-  // -------------------------
-  // Initialize Mapbox map
-  // -------------------------
+const debugEl = (msg) => document.getElementById('debug').innerHTML = msg;
+
+try {
   const map = new mapboxgl.Map({
     container: 'map',
     style: MAP_STYLE,
@@ -42,62 +45,107 @@
     zoom: INITIAL_ZOOM
   });
 
-  // When map loads add your tileset layer
+  // Show helpful messages on load / errors
   map.on('load', () => {
+    debugEl('Map style loaded. Adding tileset source and layer...');
+    try {
+      // Add the vector tileset source
+      map.addSource('businesses-tileset', {
+        type: 'vector',
+        url: TILESET_URL
+      });
 
-    // Add vector tileset source
-    map.addSource('businesses', {
-      type: 'vector',
-      url: TILESET_URL
-    });
+      // Add circle layer (style as needed)
+      map.addLayer({
+        id: 'business-points',
+        type: 'circle',
+        source: 'businesses-tileset',
+        'source-layer': TILESET_LAYER,
+        paint: {
+          // color: use 'color' property if present, otherwise fallback
+          'circle-color': [
+            'coalesce',
+            ['get', 'color'],
+            '#ff7a45'
+          ],
+          'circle-radius': [
+            'interpolate', ['linear'], ['zoom'],
+            8, 4,
+            12, 7,
+            15, 12
+          ],
+          'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': 1
+        }
+      });
 
-    // Add a circle layer to show each business
-    map.addLayer({
-      id: 'business-points',
-      type: 'circle',
-      source: 'businesses',
-      'source-layer': TILESET_LAYER,   // VERY IMPORTANT
-      paint: {
-        'circle-radius': 7,
-        'circle-color': '#ff5500',
-        'circle-stroke-width': 1.5,
-        'circle-stroke-color': '#ffffff'
-      }
-    });
-
-    // Popup on click
-    map.on('click', 'business-points', (e) => {
-      const coords = e.features[0].geometry.coordinates.slice();
-      const props = e.features[0].properties;
-
-      let popupHTML = `
-        <div style="font-size:14px;">
-          <strong>${props.name || 'Business'}</strong><br/>
-          <span>${props.industry || ''}</span><br/><br/>
-      `;
-
-      if (props.profile_url) {
-        popupHTML += `<a href="${props.profile_url}" target="_blank">View Profile</a>`;
-      }
-
-      popupHTML += `</div>`;
-
-      new mapboxgl.Popup()
-        .setLngLat(coords)
-        .setHTML(popupHTML)
-        .addTo(map);
-    });
-
-    // Mouse cursor pointer
-    map.on('mouseenter', 'business-points', () => {
-      map.getCanvas().style.cursor = 'pointer';
-    });
-    map.on('mouseleave', 'business-points', () => {
-      map.getCanvas().style.cursor = '';
-    });
-
+      debugEl('Tileset layer added. Click a marker to open profile link (if available).');
+    } catch (err) {
+      console.error('Error adding source or layer:', err);
+      debugEl('<span style="color:#b91c1c">Failed to add tileset source/layer. Check source-layer name and tileset status. See console for details.</span>');
+    }
   });
-</script>
 
+  // Show popup on click
+  map.on('click', 'business-points', (e) => {
+    if (!e.features || !e.features.length) return;
+    const feat = e.features[0];
+    const coords = feat.geometry.coordinates.slice();
+    const p = feat.properties || {};
+
+    // try common property names, be tolerant
+    const name = p.name || p.Name || p.business_name || p.BusinessName || 'Business';
+    const industry = p.industry || p.Industry || p.type || '';
+    // profile link — depends on how you populated tileset properties
+    const profile = p.profile_url || p.profile || p.softr_url || '';
+
+    let html = `<div><strong>${escapeHtml(name)}</strong>`;
+    if (industry) html += `<div style="margin-top:4px;color:#333">${escapeHtml(industry)}</div>`;
+    if (profile) html += `<div style="margin-top:8px"><a href="${escapeAttr(profile)}" target="_blank" rel="noopener">Open profile</a></div>`;
+    html += `</div>`;
+
+    new mapboxgl.Popup({ offset: 12 }).setLngLat(coords).setHTML(html).addTo(map);
+  });
+
+  // cursor pointer on hover
+  map.on('mouseenter', 'business-points', () => map.getCanvas().style.cursor = 'pointer');
+  map.on('mouseleave', 'business-points', () => map.getCanvas().style.cursor = '');
+
+  // Basic URL-query filtering by industry (e.g. ?industry=Retail)
+  function applyQueryFilter() {
+    const params = new URLSearchParams(window.location.search);
+    const industry = params.get('industry');
+    if (!industry) {
+      map.setFilter('business-points', null);
+      return;
+    }
+    // match case-insensitive by comparing lowercase strings (tileset props might differ)
+    map.setFilter('business-points', ['==', ['downcase', ['get', 'industry']], industry.toLowerCase()]);
+    debugEl(`Filter applied: industry = "${industry}"`);
+  }
+
+  // Wait a bit and apply query filter if any
+  map.on('idle', () => applyQueryFilter());
+
+  // Mapbox GL error logging
+  map.on('error', (e) => {
+    console.error('Mapbox error event:', e.error || e);
+    debugEl('<span style="color:#b91c1c">Mapbox error — see browser console for details.</span>');
+  });
+
+} catch (err) {
+  console.error('Map initialization error:', err);
+  debugEl('<span style="color:#b91c1c">Map initialization failed — open console for details.</span>');
+}
+
+// small helper: escape HTML to avoid injection in popups
+function escapeHtml(str = '') {
+  const s = String(str);
+  return s.replace(/[&<>"']/g, function (m) {
+    return ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[m];
+  });
+}
+function escapeAttr(s=''){ return escapeHtml(s); }
+</script>
 </body>
 </html>
