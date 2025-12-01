@@ -1,0 +1,103 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>EBBID Business Map</title>
+  <meta name="viewport" content="initial-scale=1,maximum-scale=1,user-scalable=no" />
+
+  <!-- Mapbox CSS & JS -->
+  <link href="https://api.mapbox.com/mapbox-gl-js/v2.16.0/mapbox-gl.css" rel="stylesheet" />
+  <script src="https://api.mapbox.com/mapbox-gl-js/v2.16.0/mapbox-gl.js"></script>
+
+  <style>
+    body, html { margin: 0; padding: 0; height: 100%; }
+    #map { width: 100%; height: 100%; }
+  </style>
+</head>
+
+<body>
+<div id="map"></div>
+
+<script>
+  // -------------------------
+  // REQUIRED CONFIG
+  // -------------------------
+  mapboxgl.accessToken = 'YOUR_MAPBOX_TOKEN'; 
+  const MAP_STYLE = 'mapbox://styles/YOUR_MAPBOX_STYLE';
+  const TILESET_URL = 'mapbox://YOUR_TILESET_ID';
+  const TILESET_LAYER = 'YOUR_TILESET_LAYER_NAME'; 
+  // Example tileset layer name: "businesses", "ebb_data", etc.
+
+  // Initial map view center & zoom
+  const INITIAL_CENTER = [-73.95, 40.72];   // Replace with your territory center
+  const INITIAL_ZOOM = 12;
+
+  // -------------------------
+  // Initialize Mapbox map
+  // -------------------------
+  const map = new mapboxgl.Map({
+    container: 'map',
+    style: MAP_STYLE,
+    center: INITIAL_CENTER,
+    zoom: INITIAL_ZOOM
+  });
+
+  // When map loads add your tileset layer
+  map.on('load', () => {
+
+    // Add vector tileset source
+    map.addSource('businesses', {
+      type: 'vector',
+      url: TILESET_URL
+    });
+
+    // Add a circle layer to show each business
+    map.addLayer({
+      id: 'business-points',
+      type: 'circle',
+      source: 'businesses',
+      'source-layer': TILESET_LAYER,   // VERY IMPORTANT
+      paint: {
+        'circle-radius': 7,
+        'circle-color': '#ff5500',
+        'circle-stroke-width': 1.5,
+        'circle-stroke-color': '#ffffff'
+      }
+    });
+
+    // Popup on click
+    map.on('click', 'business-points', (e) => {
+      const coords = e.features[0].geometry.coordinates.slice();
+      const props = e.features[0].properties;
+
+      let popupHTML = `
+        <div style="font-size:14px;">
+          <strong>${props.name || 'Business'}</strong><br/>
+          <span>${props.industry || ''}</span><br/><br/>
+      `;
+
+      if (props.profile_url) {
+        popupHTML += `<a href="${props.profile_url}" target="_blank">View Profile</a>`;
+      }
+
+      popupHTML += `</div>`;
+
+      new mapboxgl.Popup()
+        .setLngLat(coords)
+        .setHTML(popupHTML)
+        .addTo(map);
+    });
+
+    // Mouse cursor pointer
+    map.on('mouseenter', 'business-points', () => {
+      map.getCanvas().style.cursor = 'pointer';
+    });
+    map.on('mouseleave', 'business-points', () => {
+      map.getCanvas().style.cursor = '';
+    });
+
+  });
+</script>
+
+</body>
+</html>
